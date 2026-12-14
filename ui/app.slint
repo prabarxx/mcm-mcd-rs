@@ -1,0 +1,1548 @@
+import "./fonts/NotoSans-Regular.ttf";
+import "./fonts/NotoSans-Bold.ttf";
+import "./fonts/DejaVuSansMono-Bold.ttf";
+
+export struct TableRowData {
+    step_num: string,
+    values: [string],
+    divisor: string,
+    is_common: bool,
+    is_final: bool,
+    note: string,
+}
+
+export struct CanonicalItemData {
+    number: string,
+    factorization: string,
+    detail: string,
+    is_prime: bool,
+    is_unit: bool,
+}
+
+export struct PrimeCompareData {
+    prime: string,
+    exponents_text: string,
+    min_exp_text: string,
+    max_exp_text: string,
+    in_mcd: bool,
+    mcd_term: string,
+    mcm_term: string,
+}
+
+export struct EuclidStepData {
+    is_stage_header: bool,
+    stage_title: string,
+    step_label: string,
+    equation: string,
+    breakdown: string,
+    is_final: bool,
+    note: string,
+}
+
+global Theme {
+    in-out property <bool> dark-mode: true;
+
+    out property <color> bg: dark-mode ? #0B1120 : #F1F5F9;
+    out property <color> surface: dark-mode ? #131C31 : #FFFFFF;
+    out property <color> surface-alt: dark-mode ? #1B2742 : #E2E8F0;
+    out property <color> surface-pressed: dark-mode ? #243558 : #CBD5E1;
+    out property <color> border: dark-mode ? #243352 : #CBD5E1;
+    out property <color> border-strong: dark-mode ? #384D75 : #94A3B8;
+
+    out property <color> text-primary: dark-mode ? #F8FAFC : #0F172A;
+    out property <color> text-secondary: dark-mode ? #94A3B8 : #475569;
+    out property <color> text-muted: dark-mode ? #64748B : #64748B;
+
+    // Acentos semánticos: Esmeralda para MCD, Índigo para MCM, Ámbar para Euclides/Residuos
+    out property <color> mcd: dark-mode ? #34D399 : #059669;
+    out property <color> mcd-bg: dark-mode ? #10B98124 : #10B9811A;
+    out property <color> mcd-border: dark-mode ? #10B98166 : #05966955;
+
+    out property <color> mcm: dark-mode ? #818CF8 : #4F46E5;
+    out property <color> mcm-solid: dark-mode ? #6366F1 : #4F46E5;
+    out property <color> mcm-solid-pressed: dark-mode ? #4F46E5 : #4338CA;
+    out property <color> mcm-bg: dark-mode ? #6366F128 : #6366F118;
+    out property <color> mcm-border: dark-mode ? #818CF866 : #4F46E555;
+
+    out property <color> amber: dark-mode ? #FBBF24 : #D97706;
+    out property <color> amber-bg: dark-mode ? #F59E0B22 : #F59E0B1A;
+    out property <color> amber-border: dark-mode ? #F59E0B60 : #D9770655;
+
+    out property <color> danger: dark-mode ? #FB7185 : #E11D48;
+    out property <color> danger-bg: dark-mode ? #F43F5E24 : #F43F5E1A;
+}
+
+component KeyButton inherits Rectangle {
+    in property <string> label;
+    in property <string> sublabel: "";
+    in property <color> fill-color: Theme.surface-alt;
+    in property <color> pressed-color: Theme.surface-pressed;
+    in property <color> label-color: Theme.text-primary;
+    in property <color> stroke-color: Theme.border;
+    in property <length> font-sz: 20px;
+    callback tapped();
+
+    height: 50px;
+    border-radius: 13px;
+    background: ta.pressed ? root.pressed-color : root.fill-color;
+    border-width: 1px;
+    border-color: root.stroke-color;
+    animate background { duration: 90ms; }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 1px;
+
+        Text {
+            text: root.label;
+            color: root.label-color;
+            font-size: root.font-sz;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+
+        if root.sublabel != "" : Text {
+            text: root.sublabel;
+            color: root.label-color;
+            opacity: 0.8;
+            font-size: 9px;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        clicked => { root.tapped(); }
+    }
+}
+
+component TabButton inherits Rectangle {
+    in property <string> title;
+    in property <bool> active;
+    callback clicked();
+
+    height: 38px;
+    border-radius: 10px;
+    background: root.active ? Theme.mcm-solid : (ta.pressed ? Theme.surface-pressed : transparent);
+    animate background { duration: 130ms; }
+
+    Text {
+        text: root.title;
+        color: root.active ? #FFFFFF : Theme.text-secondary;
+        font-size: 13px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component PresetPill inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+
+    height: 28px;
+    border-radius: 14px;
+    background: ta.pressed ? Theme.surface-pressed : Theme.surface-alt;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        alignment: center;
+
+        Text {
+            text: root.text;
+            color: Theme.text-secondary;
+            font-size: 11px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "MCM y MCD";
+    background: Theme.bg;
+    default-font-family: "Noto Sans";
+    preferred-width: 390px;
+    preferred-height: 820px;
+
+    // Estado de entrada y navegación
+    in-out property <[string]> numbers: ["24", "36"];
+    in-out property <string> current-input: "";
+    in-out property <string> error-message: "";
+    in-out property <bool> keypad-open: false;
+    in-out property <int> active-tab: 0; // 0 = Tabla, 1 = Primos, 2 = Euclides
+    in-out property <bool> has-result: true;
+
+    // Resultados resumen
+    in-out property <string> numbers-label: "24, 36";
+    in-out property <string> mcd-value: "12";
+    in-out property <string> mcm-value: "72";
+    in-out property <bool> is-coprime: false;
+
+    // Método 1: Tabla simultánea
+    in-out property <[TableRowData]> simultaneous-rows: [];
+    in-out property <string> sim-mcd-formula: "";
+    in-out property <string> sim-mcm-formula: "";
+
+    // Método 2: Factorización canónica
+    in-out property <[CanonicalItemData]> canonical-items: [];
+    in-out property <[PrimeCompareData]> prime-comparisons: [];
+    in-out property <string> canonical-mcd-formula: "";
+    in-out property <string> canonical-mcm-formula: "";
+
+    // Método 3: Algoritmo de Euclides
+    in-out property <[EuclidStepData]> euclid-steps: [];
+    in-out property <string> euclid-summary: "";
+    in-out property <string> euclid-lcm-formula: "";
+    in-out property <string> euclid-verification: "";
+
+    // Callbacks hacia la lógica en Rust
+    callback press-digit(string);
+    callback press-backspace();
+    callback press-clear();
+    callback commit-number();
+    callback remove-number(int);
+    callback calculate();
+    callback load-preset(int);
+
+    // Contenedor principal respetando safe-area-insets (notch, status bar, barra de gestos)
+    VerticalLayout {
+        x: root.safe-area-insets.left;
+        y: root.safe-area-insets.top;
+        width: root.width - root.safe-area-insets.left - root.safe-area-insets.right;
+        height: root.height - root.safe-area-insets.top - root.safe-area-insets.bottom;
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 10px;
+
+        // 1. Barra superior (título + botón de tema + botón teclado)
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: space-between;
+
+            VerticalLayout {
+                spacing: 1px;
+                alignment: center;
+
+                Text {
+                    text: "MCM y MCD";
+                    color: Theme.text-primary;
+                    font-size: 21px;
+                    font-weight: 700;
+                }
+
+                Text {
+                    text: "Guía paso a paso en Rust";
+                    color: Theme.text-secondary;
+                    font-size: 11px;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: end;
+
+                // Botón alternar teclado
+                Rectangle {
+                    height: 34px;
+                    border-radius: 10px;
+                    background: root.keypad-open ? Theme.mcm-bg : (kb-ta.pressed ? Theme.surface-pressed : Theme.surface);
+                    border-width: 1px;
+                    border-color: root.keypad-open ? Theme.mcm-border : Theme.border;
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 5px;
+                        alignment: center;
+
+                        Text {
+                            text: root.keypad-open ? "Ocultar" : "Teclado";
+                            color: root.keypad-open ? Theme.mcm : Theme.text-primary;
+                            font-size: 12px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    kb-ta := TouchArea {
+                        clicked => {
+                            root.keypad-open = !root.keypad-open;
+                        }
+                    }
+                }
+
+                // Botón alternar tema Claro / Oscuro
+                Rectangle {
+                    height: 34px;
+                    border-radius: 10px;
+                    background: theme-ta.pressed ? Theme.surface-pressed : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        alignment: center;
+
+                        Text {
+                            text: Theme.dark-mode ? "Claro" : "Oscuro";
+                            color: Theme.text-secondary;
+                            font-size: 12px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    theme-ta := TouchArea {
+                        clicked => {
+                            Theme.dark-mode = !Theme.dark-mode;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Tarjeta de números ingresados (pills removibles + ejemplos rápidos)
+        Rectangle {
+            background: Theme.surface;
+            border-radius: 16px;
+            border-width: 1px;
+            border-color: root.keypad-open ? Theme.mcm-border : Theme.border;
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+
+                    Text {
+                        text: "NÚMEROS (2 A 6 ENTEROS POSITIVOS)";
+                        color: Theme.text-muted;
+                        font-size: 10px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+
+                    Rectangle {
+                        background: transparent;
+
+                        HorizontalLayout {
+                            Text {
+                                text: root.keypad-open ? "Toca + para añadir" : "Toca para editar";
+                                color: Theme.mcm;
+                                font-size: 10px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        TouchArea {
+                            clicked => { root.keypad-open = !root.keypad-open; }
+                        }
+                    }
+                }
+
+                // Franja desplazable horizontal de fichas numéricas
+                Flickable {
+                    height: 38px;
+                    interactive: true;
+                    clip: true;
+                    content-height: 38px;
+                    content-width: max(self.width, chips-row.preferred-width);
+
+                    chips-row := HorizontalLayout {
+                        width: self.preferred-width;
+                        height: 38px;
+                        spacing: 7px;
+                        alignment: start;
+
+                        for num[idx] in root.numbers : Rectangle {
+                            height: 36px;
+                            border-radius: 10px;
+                            background: Theme.surface-alt;
+                            border-width: 1px;
+                            border-color: Theme.border-strong;
+
+                            HorizontalLayout {
+                                padding-left: 11px;
+                                padding-right: 6px;
+                                spacing: 6px;
+                                alignment: center;
+
+                                Text {
+                                    text: num;
+                                    color: Theme.text-primary;
+                                    font-family: "DejaVu Sans Mono";
+                                    font-size: 15px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+
+                                Rectangle {
+                                    width: 22px;
+                                    height: 22px;
+                                    border-radius: 11px;
+                                    background: rm-ta.pressed ? Theme.danger-bg : transparent;
+
+                                    Text {
+                                        text: "×";
+                                        color: Theme.text-secondary;
+                                        font-size: 15px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+
+                                    rm-ta := TouchArea {
+                                        clicked => { root.remove-number(idx); }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Ficha del número actualmente en escritura
+                        if root.current-input != "" : Rectangle {
+                            height: 36px;
+                            border-radius: 10px;
+                            background: Theme.mcm-bg;
+                            border-width: 1.5px;
+                            border-color: Theme.mcm;
+
+                            HorizontalLayout {
+                                padding-left: 11px;
+                                padding-right: 11px;
+                                alignment: center;
+
+                                Text {
+                                    text: root.current-input + "|";
+                                    color: Theme.mcm;
+                                    font-family: "DejaVu Sans Mono";
+                                    font-size: 15px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        // Botón rápido "+ Añadir"
+                        if !root.keypad-open : Rectangle {
+                            height: 36px;
+                            border-radius: 10px;
+                            background: add-ta.pressed ? Theme.mcm-bg : transparent;
+                            border-width: 1px;
+                            border-color: Theme.mcm-border;
+
+                            HorizontalLayout {
+                                padding-left: 11px;
+                                padding-right: 11px;
+                                alignment: center;
+
+                                Text {
+                                    text: "+ Editar";
+                                    color: Theme.mcm;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            add-ta := TouchArea {
+                                clicked => { root.keypad-open = true; }
+                            }
+                        }
+                    }
+                }
+
+                // Mensaje de validación si existe
+                if root.error-message != "" : Rectangle {
+                    background: Theme.danger-bg;
+                    border-radius: 8px;
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        padding-top: 6px;
+                        padding-bottom: 6px;
+
+                        Text {
+                            text: root.error-message;
+                            color: Theme.danger;
+                            font-size: 11px;
+                            font-weight: 700;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                // Ejemplos rápidos (1 toque)
+                Flickable {
+                    height: 28px;
+                    interactive: true;
+                    clip: true;
+                    content-height: 28px;
+                    content-width: max(self.width, presets-row.preferred-width);
+
+                    presets-row := HorizontalLayout {
+                        width: self.preferred-width;
+                        height: 28px;
+                        spacing: 6px;
+                        alignment: start;
+
+                        Text {
+                            text: "Ejemplos:";
+                            color: Theme.text-muted;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                        }
+
+                        PresetPill {
+                            text: "24, 36";
+                            clicked => {
+                                root.load-preset(0);
+                                results-flick.content-y = 0px;
+                            }
+                        }
+
+                        PresetPill {
+                            text: "18, 24, 30";
+                            clicked => {
+                                root.load-preset(1);
+                                results-flick.content-y = 0px;
+                            }
+                        }
+
+                        PresetPill {
+                            text: "48, 180";
+                            clicked => {
+                                root.load-preset(2);
+                                results-flick.content-y = 0px;
+                            }
+                        }
+
+                        PresetPill {
+                            text: "15, 28 (PESI)";
+                            clicked => {
+                                root.load-preset(3);
+                                results-flick.content-y = 0px;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Teclado numérico táctil integrado (visible al editar)
+        if root.keypad-open : Rectangle {
+            background: Theme.surface;
+            border-radius: 16px;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    KeyButton { horizontal-stretch: 1; label: "7"; tapped => { root.press-digit("7"); } }
+                    KeyButton { horizontal-stretch: 1; label: "8"; tapped => { root.press-digit("8"); } }
+                    KeyButton { horizontal-stretch: 1; label: "9"; tapped => { root.press-digit("9"); } }
+                    KeyButton {
+                        horizontal-stretch: 1;
+                        label: "DEL";
+                        sublabel: "BORRAR";
+                        font-sz: 15px;
+                        fill-color: Theme.amber-bg;
+                        stroke-color: Theme.amber-border;
+                        label-color: Theme.amber;
+                        tapped => { root.press-backspace(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    KeyButton { horizontal-stretch: 1; label: "4"; tapped => { root.press-digit("4"); } }
+                    KeyButton { horizontal-stretch: 1; label: "5"; tapped => { root.press-digit("5"); } }
+                    KeyButton { horizontal-stretch: 1; label: "6"; tapped => { root.press-digit("6"); } }
+                    KeyButton {
+                        horizontal-stretch: 1;
+                        label: "C";
+                        sublabel: "LIMPIAR";
+                        font-sz: 17px;
+                        fill-color: Theme.danger-bg;
+                        stroke-color: Theme.danger;
+                        label-color: Theme.danger;
+                        tapped => { root.press-clear(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    KeyButton { horizontal-stretch: 1; label: "1"; tapped => { root.press-digit("1"); } }
+                    KeyButton { horizontal-stretch: 1; label: "2"; tapped => { root.press-digit("2"); } }
+                    KeyButton { horizontal-stretch: 1; label: "3"; tapped => { root.press-digit("3"); } }
+                    KeyButton {
+                        horizontal-stretch: 1;
+                        label: "+";
+                        sublabel: "AÑADIR";
+                        font-sz: 22px;
+                        fill-color: Theme.mcd-bg;
+                        stroke-color: Theme.mcd-border;
+                        label-color: Theme.mcd;
+                        tapped => { root.commit-number(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    KeyButton { horizontal-stretch: 1; label: "0"; tapped => { root.press-digit("0"); } }
+                    KeyButton { horizontal-stretch: 1; label: "00"; font-sz: 18px; tapped => { root.press-digit("00"); } }
+                    KeyButton {
+                        horizontal-stretch: 2;
+                        label: "Calcular";
+                        font-sz: 17px;
+                        fill-color: Theme.mcm-solid;
+                        pressed-color: Theme.mcm-solid-pressed;
+                        stroke-color: Theme.mcm;
+                        label-color: #FFFFFF;
+                        tapped => {
+                            root.calculate();
+                            results-flick.content-y = 0px;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Tarjetas resumen de resultados (MCD y MCM)
+        if root.has-result : HorizontalLayout {
+            spacing: 10px;
+
+            // Tarjeta MCD (Esmeralda)
+            Rectangle {
+                horizontal-stretch: 1;
+                background: Theme.mcd-bg;
+                border-radius: 15px;
+                border-width: 1.5px;
+                border-color: Theme.mcd-border;
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 3px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+
+                        Text {
+                            text: "MCD";
+                            color: Theme.mcd;
+                            font-size: 12px;
+                            font-weight: 700;
+                        }
+
+                        if root.is-coprime : Rectangle {
+                            border-radius: 6px;
+                            background: Theme.mcd;
+
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 6px;
+                                padding-top: 1px;
+                                padding-bottom: 1px;
+
+                                Text {
+                                    text: "PESI";
+                                    color: #052E16;
+                                    font-size: 9px;
+                                    font-weight: 700;
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: root.mcd-value;
+                        color: Theme.text-primary;
+                        font-family: "DejaVu Sans Mono";
+                        font-size: 22px;
+                        font-weight: 700;
+                        wrap: word-wrap;
+                    }
+
+                    Text {
+                        text: root.is-coprime ? "Primos entre sí" : "Máximo Común Divisor";
+                        color: Theme.text-secondary;
+                        font-size: 10px;
+                    }
+                }
+            }
+
+            // Tarjeta MCM (Índigo)
+            Rectangle {
+                horizontal-stretch: 1;
+                background: Theme.mcm-bg;
+                border-radius: 15px;
+                border-width: 1.5px;
+                border-color: Theme.mcm-border;
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 3px;
+
+                    Text {
+                        text: "MCM";
+                        color: Theme.mcm;
+                        font-size: 12px;
+                        font-weight: 700;
+                    }
+
+                    Text {
+                        text: root.mcm-value;
+                        color: Theme.text-primary;
+                        font-family: "DejaVu Sans Mono";
+                        font-size: 22px;
+                        font-weight: 700;
+                        wrap: word-wrap;
+                    }
+
+                    Text {
+                        text: "Mínimo Común Múltiplo";
+                        color: Theme.text-secondary;
+                        font-size: 10px;
+                    }
+                }
+            }
+        }
+
+        // 5. Selector segmentado de los 3 métodos paso a paso
+        if root.has-result : Rectangle {
+            background: Theme.surface;
+            border-radius: 13px;
+            border-width: 1px;
+            border-color: Theme.border;
+
+            HorizontalLayout {
+                padding: 4px;
+                spacing: 4px;
+
+                TabButton {
+                    horizontal-stretch: 1;
+                    title: "Tabla";
+                    active: root.active-tab == 0;
+                    clicked => {
+                        root.active-tab = 0;
+                        results-flick.content-y = 0px;
+                    }
+                }
+
+                TabButton {
+                    horizontal-stretch: 1;
+                    title: "Primos";
+                    active: root.active-tab == 1;
+                    clicked => {
+                        root.active-tab = 1;
+                        results-flick.content-y = 0px;
+                    }
+                }
+
+                TabButton {
+                    horizontal-stretch: 1;
+                    title: "Euclides";
+                    active: root.active-tab == 2;
+                    clicked => {
+                        root.active-tab = 2;
+                        results-flick.content-y = 0px;
+                    }
+                }
+            }
+        }
+
+        // 6. Área desplazable con las explicaciones paso a paso
+        results-flick := Flickable {
+            vertical-stretch: 1;
+            interactive: true;
+            clip: true;
+            content-width: self.width;
+            content-height: max(self.height, scroll-content.preferred-height);
+
+            scroll-content := VerticalLayout {
+                width: parent.width;
+                height: self.preferred-height;
+                spacing: 10px;
+                padding-bottom: 18px;
+
+                // Estado vacío cuando faltan números
+                if !root.has-result : Rectangle {
+                    background: Theme.surface;
+                    border-radius: 16px;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    VerticalLayout {
+                        padding: 22px;
+                        spacing: 8px;
+                        alignment: center;
+
+                        Text {
+                            text: "Ingresa al menos 2 números";
+                            color: Theme.text-primary;
+                            font-size: 16px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                        }
+
+                        Text {
+                            text: "Escribe el primer número, toca + para añadirlo, escribe el siguiente y presiona Calcular.";
+                            color: Theme.text-secondary;
+                            font-size: 13px;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                // ======================================================
+                // PESTAÑA 0: TABLA DE DESCOMPOSICIÓN SIMULTÁNEA
+                // ======================================================
+                if root.has-result && root.active-tab == 0 : VerticalLayout {
+                    spacing: 10px;
+
+                    // Leyenda visual
+                    Rectangle {
+                        background: Theme.surface;
+                        border-radius: 14px;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 6px;
+
+                            Text {
+                                text: "Descomposición simultánea · " + root.numbers-label;
+                                color: Theme.text-primary;
+                                font-size: 14px;
+                                font-weight: 700;
+                                wrap: word-wrap;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 14px;
+                                alignment: start;
+
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    alignment: center;
+
+                                    Rectangle {
+                                        width: 10px;
+                                        height: 10px;
+                                        border-radius: 5px;
+                                        background: Theme.mcd;
+                                    }
+
+                                    Text {
+                                        text: "Divide a todos (MCD y MCM)";
+                                        color: Theme.text-secondary;
+                                        font-size: 11px;
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    alignment: center;
+
+                                    Rectangle {
+                                        width: 10px;
+                                        height: 10px;
+                                        border-radius: 5px;
+                                        background: Theme.mcm;
+                                    }
+
+                                    Text {
+                                        text: "Solo MCM";
+                                        color: Theme.text-secondary;
+                                        font-size: 11px;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Tabla clásica con barra vertical
+                    Rectangle {
+                        background: Theme.surface;
+                        border-radius: 16px;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 6px;
+
+                            // Encabezado de columnas
+                            HorizontalLayout {
+                                spacing: 8px;
+                                padding-bottom: 4px;
+
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: "VALORES EN CADA PASO";
+                                    color: Theme.text-muted;
+                                    font-size: 10px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                }
+
+                                Rectangle {
+                                    width: 2px;
+                                    background: transparent;
+                                }
+
+                                Text {
+                                    width: 66px;
+                                    text: "PRIMO";
+                                    color: Theme.text-muted;
+                                    font-size: 10px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                }
+                            }
+
+                            for row in root.simultaneous-rows : Rectangle {
+                                border-radius: 11px;
+                                background: row.is-final ? Theme.surface-alt : (row.is-common ? Theme.mcd-bg : transparent);
+                                border-width: 1px;
+                                border-color: row.is-common ? Theme.mcd-border : Theme.border;
+
+                                VerticalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    padding-top: 8px;
+                                    padding-bottom: 7px;
+                                    spacing: 5px;
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+
+                                        // Números alineados en columnas iguales
+                                        HorizontalLayout {
+                                            horizontal-stretch: 1;
+                                            spacing: 4px;
+
+                                            for val in row.values : Text {
+                                                horizontal-stretch: 1;
+                                                text: val;
+                                                color: row.is-final ? Theme.mcd : Theme.text-primary;
+                                                font-family: "DejaVu Sans Mono";
+                                                font-size: 15px;
+                                                font-weight: 700;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                            }
+                                        }
+
+                                        // Línea vertical clásica de factorización
+                                        Rectangle {
+                                            width: 2.5px;
+                                            border-radius: 2px;
+                                            background: row.is-common ? Theme.mcd : Theme.border-strong;
+                                        }
+
+                                        // Factor primo a la derecha
+                                        Rectangle {
+                                            width: 66px;
+                                            height: 28px;
+                                            border-radius: 8px;
+                                            background: row.is-final ? transparent : (row.is-common ? Theme.mcd : Theme.mcm-solid);
+
+                                            Text {
+                                                text: row.is-final ? "FIN" : row.divisor;
+                                                color: row.is-final ? Theme.text-muted : (row.is-common ? #052E16 : #FFFFFF);
+                                                font-family: "DejaVu Sans Mono";
+                                                font-size: row.is-final ? 11px : 14px;
+                                                font-weight: 700;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: row.note;
+                                        color: Theme.text-secondary;
+                                        font-size: 11px;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Resumen de multiplicación final
+                    Rectangle {
+                        background: Theme.surface;
+                        border-radius: 16px;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 10px;
+
+                            Text {
+                                text: "Cálculo final desde la tabla";
+                                color: Theme.text-primary;
+                                font-size: 14px;
+                                font-weight: 700;
+                            }
+
+                            Rectangle {
+                                background: Theme.mcd-bg;
+                                border-radius: 10px;
+                                border-width: 1px;
+                                border-color: Theme.mcd-border;
+
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 3px;
+
+                                    Text {
+                                        text: "MCD (producto de primos en verde):";
+                                        color: Theme.mcd;
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                    }
+
+                                    Text {
+                                        text: root.sim-mcd-formula;
+                                        color: Theme.text-primary;
+                                        font-family: "DejaVu Sans Mono";
+                                        font-size: 13px;
+                                        font-weight: 700;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                background: Theme.mcm-bg;
+                                border-radius: 10px;
+                                border-width: 1px;
+                                border-color: Theme.mcm-border;
+
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 3px;
+
+                                    Text {
+                                        text: "MCM (producto de todos los primos):";
+                                        color: Theme.mcm;
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                    }
+
+                                    Text {
+                                        text: root.sim-mcm-formula;
+                                        color: Theme.text-primary;
+                                        font-family: "DejaVu Sans Mono";
+                                        font-size: 13px;
+                                        font-weight: 700;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ======================================================
+                // PESTAÑA 1: FACTORIZACIÓN CANÓNICA INDIVIDUAL
+                // ======================================================
+                if root.has-result && root.active-tab == 1 : VerticalLayout {
+                    spacing: 10px;
+
+                    // Paso 1: Factorización de cada número
+                    Rectangle {
+                        background: Theme.surface;
+                        border-radius: 16px;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 8px;
+
+                            Text {
+                                text: "Paso 1 · Factorización canónica individual";
+                                color: Theme.text-primary;
+                                font-size: 14px;
+                                font-weight: 700;
+                            }
+
+                            for item in root.canonical-items : Rectangle {
+                                background: Theme.surface-alt;
+                                border-radius: 11px;
+                                border-width: 1px;
+                                border-color: Theme.border;
+
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 3px;
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        alignment: space-between;
+
+                                        Text {
+                                            text: item.number + " = " + item.factorization;
+                                            color: Theme.text-primary;
+                                            font-family: "DejaVu Sans Mono";
+                                            font-size: 15px;
+                                            font-weight: 700;
+                                            wrap: word-wrap;
+                                            horizontal-stretch: 1;
+                                        }
+
+                                        if item.is-prime : Rectangle {
+                                            border-radius: 6px;
+                                            background: Theme.amber-bg;
+                                            border-width: 1px;
+                                            border-color: Theme.amber-border;
+
+                                            HorizontalLayout {
+                                                padding-left: 7px;
+                                                padding-right: 7px;
+                                                padding-top: 2px;
+                                                padding-bottom: 2px;
+
+                                                Text {
+                                                    text: "PRIMO";
+                                                    color: Theme.amber;
+                                                    font-size: 9px;
+                                                    font-weight: 700;
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: item.detail;
+                                        color: Theme.text-secondary;
+                                        font-size: 11px;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Paso 2: Comparación primo por primo
+                    if root.prime-comparisons.length > 0 : Rectangle {
+                        background: Theme.surface;
+                        border-radius: 16px;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 8px;
+
+                            Text {
+                                text: "Paso 2 · Comparación de exponentes por primo";
+                                color: Theme.text-primary;
+                                font-size: 14px;
+                                font-weight: 700;
+                                wrap: word-wrap;
+                            }
+
+                            for comp in root.prime-comparisons : Rectangle {
+                                background: Theme.surface-alt;
+                                border-radius: 12px;
+                                border-width: 1px;
+                                border-color: comp.in-mcd ? Theme.mcd-border : Theme.border;
+
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 6px;
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+
+                                        Rectangle {
+                                            width: 34px;
+                                            height: 26px;
+                                            border-radius: 8px;
+                                            background: comp.in-mcd ? Theme.mcd : Theme.mcm-solid;
+
+                                            Text {
+                                                text: comp.prime;
+                                                color: comp.in-mcd ? #052E16 : #FFFFFF;
+                                                font-family: "DejaVu Sans Mono";
+                                                font-size: 13px;
+                                                font-weight: 700;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                        Text {
+                                            horizontal-stretch: 1;
+                                            text: comp.exponents-text;
+                                            color: Theme.text-primary;
+                                            font-size: 12px;
+                                            font-weight: 700;
+                                            vertical-alignment: center;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                            border-radius: 8px;
+                                            background: comp.in-mcd ? Theme.mcd-bg : Theme.surface;
+                                            border-width: 1px;
+                                            border-color: comp.in-mcd ? Theme.mcd-border : Theme.border;
+
+                                            VerticalLayout {
+                                                padding: 7px;
+                                                spacing: 2px;
+
+                                                Text {
+                                                    text: "Para MCD: " + comp.mcd-term;
+                                                    color: comp.in-mcd ? Theme.mcd : Theme.text-muted;
+                                                    font-size: 11px;
+                                                    font-weight: 700;
+                                                }
+
+                                                Text {
+                                                    text: comp.min-exp-text;
+                                                    color: Theme.text-secondary;
+                                                    font-size: 10px;
+                                                    wrap: word-wrap;
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                            border-radius: 8px;
+                                            background: Theme.mcm-bg;
+                                            border-width: 1px;
+                                            border-color: Theme.mcm-border;
+
+                                            VerticalLayout {
+                                                padding: 7px;
+                                                spacing: 2px;
+
+                                                Text {
+                                                    text: "Para MCM: " + comp.mcm-term;
+                                                    color: Theme.mcm;
+                                                    font-size: 11px;
+                                                    font-weight: 700;
+                                                }
+
+                                                Text {
+                                                    text: comp.max-exp-text;
+                                                    color: Theme.text-secondary;
+                                                    font-size: 10px;
+                                                    wrap: word-wrap;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Paso 3: Reglas finales
+                    Rectangle {
+                        background: Theme.surface;
+                        border-radius: 16px;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 10px;
+
+                            Text {
+                                text: "Paso 3 · Regla de oro para MCM y MCD";
+                                color: Theme.text-primary;
+                                font-size: 14px;
+                                font-weight: 700;
+                            }
+
+                            Rectangle {
+                                background: Theme.mcd-bg;
+                                border-radius: 10px;
+                                border-width: 1px;
+                                border-color: Theme.mcd-border;
+
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 4px;
+
+                                    Text {
+                                        text: "MCD = solo factores primos COMUNES al MENOR exponente";
+                                        color: Theme.mcd;
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                        wrap: word-wrap;
+                                    }
+
+                                    Text {
+                                        text: root.canonical-mcd-formula;
+                                        color: Theme.text-primary;
+                                        font-family: "DejaVu Sans Mono";
+                                        font-size: 14px;
+                                        font-weight: 700;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                background: Theme.mcm-bg;
+                                border-radius: 10px;
+                                border-width: 1px;
+                                border-color: Theme.mcm-border;
+
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 4px;
+
+                                    Text {
+                                        text: "MCM = TODOS los factores primos al MAYOR exponente";
+                                        color: Theme.mcm;
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                        wrap: word-wrap;
+                                    }
+
+                                    Text {
+                                        text: root.canonical-mcm-formula;
+                                        color: Theme.text-primary;
+                                        font-family: "DejaVu Sans Mono";
+                                        font-size: 14px;
+                                        font-weight: 700;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ======================================================
+                // PESTAÑA 2: ALGORITMO DE EUCLIDES (DIVISIONES SUCESIVAS)
+                // ======================================================
+                if root.has-result && root.active-tab == 2 : VerticalLayout {
+                    spacing: 10px;
+
+                    // Recordatorio del algoritmo
+                    Rectangle {
+                        background: Theme.amber-bg;
+                        border-radius: 14px;
+                        border-width: 1px;
+                        border-color: Theme.amber-border;
+
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 4px;
+
+                            Text {
+                                text: "Algoritmo de Euclides · Divisiones sucesivas";
+                                color: Theme.amber;
+                                font-size: 13px;
+                                font-weight: 700;
+                            }
+
+                            Text {
+                                text: "Dividendo = Divisor × Cociente + Residuo. Cuando el residuo es 0, el último divisor es el MCD.";
+                                color: Theme.text-primary;
+                                font-size: 11px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    // Pasos de Euclides
+                    for step in root.euclid-steps : VerticalLayout {
+                        spacing: 0px;
+
+                        if step.is-stage-header : Rectangle {
+                            background: Theme.mcm-bg;
+                            border-radius: 10px;
+                            border-width: 1px;
+                            border-color: Theme.mcm-border;
+
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                padding-top: 8px;
+                                padding-bottom: 8px;
+
+                                Text {
+                                    text: step.stage-title;
+                                    color: Theme.mcm;
+                                    font-size: 13px;
+                                    font-weight: 700;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+
+                        if !step.is-stage-header : Rectangle {
+                            background: step.is-final ? Theme.mcd-bg : Theme.surface;
+                            border-radius: 14px;
+                            border-width: 1.5px;
+                            border-color: step.is-final ? Theme.mcd-border : Theme.border;
+
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 5px;
+
+                                HorizontalLayout {
+                                    alignment: space-between;
+
+                                    Text {
+                                        text: step.step-label;
+                                        color: step.is-final ? Theme.mcd : Theme.amber;
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                    }
+
+                                    if step.is-final : Rectangle {
+                                        border-radius: 6px;
+                                        background: Theme.mcd;
+
+                                        HorizontalLayout {
+                                            padding-left: 7px;
+                                            padding-right: 7px;
+                                            padding-top: 2px;
+                                            padding-bottom: 2px;
+
+                                            Text {
+                                                text: "EXACTO";
+                                                color: #052E16;
+                                                font-size: 9px;
+                                                font-weight: 700;
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    text: step.equation;
+                                    color: Theme.text-primary;
+                                    font-family: "DejaVu Sans Mono";
+                                    font-size: 16px;
+                                    font-weight: 700;
+                                    wrap: word-wrap;
+                                }
+
+                                Text {
+                                    text: step.breakdown;
+                                    color: Theme.text-secondary;
+                                    font-size: 11px;
+                                    wrap: word-wrap;
+                                }
+
+                                Text {
+                                    text: step.note;
+                                    color: step.is-final ? Theme.mcd : Theme.text-primary;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+
+                    // Relación MCD <-> MCM y verificación
+                    Rectangle {
+                        background: Theme.surface;
+                        border-radius: 16px;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 8px;
+
+                            Text {
+                                text: "Conclusión y relación con el MCM";
+                                color: Theme.text-primary;
+                                font-size: 14px;
+                                font-weight: 700;
+                            }
+
+                            Text {
+                                text: root.euclid-summary;
+                                color: Theme.text-secondary;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+
+                            Rectangle {
+                                background: Theme.mcm-bg;
+                                border-radius: 10px;
+                                border-width: 1px;
+                                border-color: Theme.mcm-border;
+
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 4px;
+
+                                    Text {
+                                        text: "Fórmula rápida del MCM usando el MCD:";
+                                        color: Theme.mcm;
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                    }
+
+                                    Text {
+                                        text: root.euclid-lcm-formula;
+                                        color: Theme.text-primary;
+                                        font-family: "DejaVu Sans Mono";
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: root.euclid-verification;
+                                color: Theme.mcd;
+                                font-size: 11px;
+                                font-weight: 700;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
