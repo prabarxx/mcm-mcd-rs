@@ -361,7 +361,6 @@ export component MainWindow inherits Window {
                 Flickable {
                     height: 38px;
                     interactive: true;
-                    clip: true;
                     content-height: 38px;
                     content-width: max(self.width, chips-row.preferred-width);
 
@@ -493,7 +492,6 @@ export component MainWindow inherits Window {
                 Flickable {
                     height: 28px;
                     interactive: true;
-                    clip: true;
                     content-height: 28px;
                     content-width: max(self.width, presets-row.preferred-width);
 
@@ -776,7 +774,6 @@ export component MainWindow inherits Window {
         results-flick := Flickable {
             vertical-stretch: 1;
             interactive: true;
-            clip: true;
             content-width: self.width;
             content-height: max(self.height, scroll-content.preferred-height);
 
