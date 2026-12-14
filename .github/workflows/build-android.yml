@@ -122,8 +122,9 @@ jobs:
       - name: Verify APK signature and prepare output
         run: |
           mkdir -p dist
-          APK_SRC=$(ls -1 target/release/apk/*.apk | head -n 1)
-          echo "Built APK: $APK_SRC"
+          ls -lh target/release/apk/
+          APK_SRC="target/release/apk/mcm-mcd.apk"
+          echo "Built signed APK: $APK_SRC"
           cp "$APK_SRC" dist/mcm-mcd-arm64-v8a.apk
           APKSIGNER="${ANDROID_HOME}/build-tools/${ANDROID_API_LEVEL}.0.0/apksigner"
           "$APKSIGNER" verify --verbose dist/mcm-mcd-arm64-v8a.apk
